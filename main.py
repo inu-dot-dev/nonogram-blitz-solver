@@ -131,31 +131,10 @@ def _propagate(n, full, clues, bounds_all, shifts_all, rf, re, cf, ce, rd, cd, M
     return True
 
 
-def _backtrack(n, full, clues, bounds_all, shifts_all, rf, re, cf, ce, M, idx_bits):
-    best = min(((full ^ (rf[r] | re[r]), r) for r in range(n) if (rf[r] | re[r]) != full),
-               key=lambda x: x[0].bit_count(), default=None)
-    if best is None:
-        return rf
-    unk, r = best
-    cbit = unk & -unk
-    c, rbit = cbit.bit_length() - 1, 1 << r
-    for fill in (True, False):
-        rf2, re2, cf2, ce2 = rf[:], re[:], cf[:], ce[:]
-        b2 = [b[:] if b else None for b in bounds_all]
-        (rf2 if fill else re2)[r] |= cbit
-        (cf2 if fill else ce2)[c] |= rbit
-        if _propagate(n, full, clues, b2, shifts_all, rf2, re2, cf2, ce2, rbit, cbit, M, idx_bits):
-            res = _backtrack(n, full, clues, b2, shifts_all, rf2, re2, cf2, ce2, M, idx_bits)
-            if res is not None:
-                return res
-    return None
-
-
-def solve(n, row_clues, col_clues):
+def solve(n, clues):
     M = tuple((1 << i) - 1 for i in range(n + 2))
     full = M[n]
     rf, re, cf, ce = [0] * n, [0] * n, [0] * n, [0] * n
-    clues = row_clues + col_clues
     n2 = n + n
     bounds_all, shifts_all = [None] * n2, [None] * n2
     sh_tbl = [()] * (n + 1)
@@ -197,27 +176,27 @@ def solve(n, row_clues, col_clues):
             else:
                 cd |= bit
 
-    idx_bits = tuple((i, 1 << i) for i in range(n))
     if rd or cd:
+        idx_bits = tuple((i, 1 << i) for i in range(n))
         _propagate(n, full, clues, bounds_all, shifts_all, rf, re, cf, ce, rd, cd, M, idx_bits)
-    if any((rf[i] | re[i]) != full for i in range(n)):
-        return _backtrack(n, full, clues, bounds_all, shifts_all, rf, re, cf, ce, M, idx_bits)
     return rf
 
 
 def main():
     name = next(x for x in posix.listdir('/input') if x.endswith('.in'))
-    raw = open('/input/' + name, 'rb').read()
+    fd = posix.open('/input/' + name, posix.O_RDONLY)
+    raw = posix.read(fd, 65536)
+    posix.close(fd)
     if raw.startswith(b'\xef\xbb\xbf'):
         raw = raw[3:]
-    lines = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n').split('\n')
-    n = int(lines[0].strip())
-    rc = [tuple(map(int, x.split())) for x in lines[1:n + 1]]
-    cc = [tuple(map(int, x.split())) for x in lines[n + 1:n + n + 1]]
-    tr = {48: 46, 49: 35}
-    open('/output/' + name[:-3] + '.out', 'wb').write(
-        ''.join(f'{x:0{n}b}'[::-1].translate(tr) + '\n' for x in solve(n, rc, cc)).encode('ascii')
-    )
+    lines = raw.replace(b'\r\n', b'\n').replace(b'\r', b'\n').split(b'\n')
+    n = int(lines[0])
+    clues = [tuple(map(int, x.split())) for x in lines[1:n + n + 1]]
+    tr = bytes.maketrans(b'01', b'.#')
+    out = b'\n'.join(f'{x:0{n}b}'.encode()[::-1].translate(tr) for x in solve(n, clues)) + b'\n'
+    fd = posix.open('/output/' + name[:-3] + '.out', posix.O_WRONLY | posix.O_CREAT | posix.O_TRUNC, 0o666)
+    posix.write(fd, out)
+    posix.close(fd)
 
 
 if __name__ == '__main__':
